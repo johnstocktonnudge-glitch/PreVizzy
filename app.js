@@ -1,7 +1,7 @@
 'use strict';
 /* PreVizzy - quick and dirty previz. All code is here, visible and editable. */
 
-const APP_VER = 'Ver46';          // bump with CACHE in sw.js every release
+const APP_VER = 'Ver47';          // bump with CACHE in sw.js every release
 const MAX_CLIPS = 10;            // up to 10 clips only
 const VIDEO_BITRATE = 2500000;   // low bit rate (2.5 Mbps) for recording and saving
 const AUDIO_BITRATE = 96000;
@@ -1171,12 +1171,14 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const micBtn = $('note-mic');
 let rec = null;
 micBtn.hidden = !SR;
-function micStop() { if (rec) { try { rec.stop(); } catch (_) {} } }
+function micStop() { if (!rec) return; if (rec._started) { try { rec.stop(); } catch (_) {} } else rec.onend(); }   // not started yet: just tidy up
+let camFreedForMic = false;
 micBtn.onclick = () => {
   if (rec) { micStop(); return; }
   const c = clips[selected]; if (!c || !SR) return;
   if (document.activeElement === noteIn) noteIn.blur();
   const before = snapNow(), base = (c.note || '').trim(), id = c.id;
+  let heard = false, errShown = false;
   rec = new SR();
   rec.lang = navigator.language || 'en-GB';
   rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
@@ -1185,24 +1187,38 @@ micBtn.onclick = () => {
     let said = '';
     for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
     said = said.trim();
-    if (said) said = said.charAt(0).toUpperCase() + said.slice(1);
+    if (!said) return;
+    heard = true;
+    said = said.charAt(0).toUpperCase() + said.slice(1);
     k.note = base ? base + ' ' + said : said;
     if (clips[selected] === k) noteIn.value = k.note;
     updateBubble();
   };
   rec.onerror = e => {
+    errShown = true;
     const why = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Microphone not allowed for PreVizzy'
       : e.error === 'network' ? 'Speech needs a signal on this phone - type it instead'
-      : e.error === 'no-speech' ? 'Did not hear anything' : 'Speech problem: ' + e.error;
-    say(why, 3000);
+      : e.error === 'no-speech' ? 'Did not hear anything - tap the mic and speak straight away'
+      : e.error === 'audio-capture' ? 'The microphone is busy - try again'
+      : 'Speech problem: ' + e.error;
+    say(why, 4000);
   };
   rec.onend = () => {
     rec = null; micBtn.classList.remove('on');
     if (!sameSnap(before, snapNow())) commitUndo(before);
-    if ($('msg').textContent === 'Listening...') say('');
+    if (!heard && !errShown) say('Did not catch that - try again', 3000);
+    else if ($('msg').textContent === 'Listening...') say('');
+    if (camFreedForMic) { camFreedForMic = false; setTimeout(() => { if (!rec && !stream) startCamera(); }, 400); }   // camera back on
   };
-  try { rec.start(); micBtn.classList.add('on'); say('Listening...'); }
-  catch (e) { rec = null; say('Speech could not start', 2500); }
+  // the camera holds the microphone; on Android speech hears nothing until it lets go
+  if (stream) { stopCamera(); camFreedForMic = true; }
+  micBtn.classList.add('on'); say('Listening...');
+  const me = rec;
+  setTimeout(() => {
+    if (rec !== me) return;
+    try { me.start(); me._started = true; }
+    catch (e) { rec = null; micBtn.classList.remove('on'); say('Speech could not start', 2500); if (camFreedForMic) { camFreedForMic = false; startCamera(); } }
+  }, camFreedForMic ? 350 : 0);
 };
 
 function applyNotes() { notesBtn.classList.toggle('on', notesOn); bubKey = ''; updateBubble(); }
