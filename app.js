@@ -1,7 +1,7 @@
 'use strict';
 /* PreVizzy - quick and dirty previz. All code is here, visible and editable. */
 
-const APP_VER = 'Ver47';          // bump with CACHE in sw.js every release
+const APP_VER = 'Ver48';          // bump with CACHE in sw.js every release
 const MAX_CLIPS = 10;            // up to 10 clips only
 const VIDEO_BITRATE = 2500000;   // low bit rate (2.5 Mbps) for recording and saving
 const AUDIO_BITRATE = 96000;
@@ -1221,6 +1221,40 @@ micBtn.onclick = () => {
   }, camFreedForMic ? 350 : 0);
 };
 
+// draw a clip's note box into a saved video frame (same look as on screen). alpha fades it with its clip at a blend or fade.
+const NOTE_FONT = '"Comic Neue","Comic Sans MS","Chalkboard SE","Chalkboard",casual,cursive';
+function drawNote(ctx, W, H, c, alpha) {
+  const text = (c && c.note || '').trim().toUpperCase();
+  if (!text) return;
+  const fs = Math.round(W * 0.03), lw = Math.max(2, Math.round(fs * 0.13)), padX = fs * 0.9, padY = fs * 0.55, lh = fs * 1.15;
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.font = '700 ' + fs + 'px ' + NOTE_FONT;
+  const maxW = W * 0.6 - padX * 2;
+  const lines = [];                                        // wrap the words to fit the box
+  text.split('\n').forEach(par => {
+    let line = '';
+    par.split(/\s+/).forEach(w => {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width <= maxW || !line) line = t; else { lines.push(line); line = w; }
+    });
+    lines.push(line);
+  });
+  const tw = Math.min(maxW, Math.max(...lines.map(l => ctx.measureText(l).width)));
+  const bw = tw + padX * 2 + lw * 2, bh = lines.length * lh + padY * 2 + lw * 2, m = lw * 2;
+  const nx = c.nx === undefined ? NOTE_X : c.nx, ny = c.ny === undefined ? NOTE_Y : c.ny;
+  const x = Math.max(m, Math.min(W - bw - m, nx * W - bw / 2));
+  const y = Math.max(m, Math.min(H - bh - m, ny * H - bh / 2));
+  const k = fs / 20, rad = [3 * k, 9 * k, 4 * k, 10 * k];         // slightly uneven corners, like the screen
+  const box = (ox, oy) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + ox, y + oy, bw, bh, rad); else ctx.rect(x + ox, y + oy, bw, bh); };
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; box(lw * 1.2, lw * 1.2); ctx.fill();     // drop shadow
+  ctx.fillStyle = '#fff'; box(0, 0); ctx.fill();
+  ctx.lineWidth = lw; ctx.strokeStyle = '#111'; box(0, 0); ctx.stroke();
+  ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + lw + padY + lh * (i + 0.5), tw));
+  ctx.restore();
+}
+
 function applyNotes() { notesBtn.classList.toggle('on', notesOn); bubKey = ''; updateBubble(); }
 notesBtn.onclick = () => { notesOn = !notesOn; lsSet('pv_notes', notesOn ? '1' : '0'); applyNotes(); say(notesOn ? 'Notes on' : 'Notes off', 1200); };
 applyNotes();
@@ -1290,7 +1324,8 @@ async function saveVideo() {
   renderAll();
   $('overlay').hidden = false;
   $('ov-title').textContent = 'Saving video';
-  $('ov-text').textContent = 'Keep this screen open. It saves in real time.';
+  const burnNotes = notesOn && clips.some(c => (c.note || '').trim());     // Notes button on = notes go into the video
+  $('ov-text').textContent = 'Keep this screen open. It saves in real time.' + (burnNotes ? ' Notes are in the video.' : '');
   $('ov-save').hidden = true;
   $('ov-close').textContent = 'Cancel';
   $('bar-fill').style.width = '0%';
@@ -1341,7 +1376,7 @@ async function saveVideo() {
       await runTimelineWC({
         startIdx: 0, startT: clips[0].inT, out: dest,
         stopped: () => exportCancel,
-        draw: (fr, c, al, over) => drawFrame(ctx, W, H, fr, c, al, over),
+        draw: (fr, c, al, over) => { drawFrame(ctx, W, H, fr, c, al, over); if (burnNotes) drawNote(ctx, W, H, c, over ? al : 1); },
         progress
       });
     } else {
@@ -1350,7 +1385,7 @@ async function saveVideo() {
         audio: { on: v => { gains.get(v).gain.value = 1; }, off: v => { gains.get(v).gain.value = 0; } },
         startIdx: 0, startT: clips[0].inT,
         stopped: () => exportCancel,
-        draw: (v, i, c) => drawFrame(ctx, W, H, v, c),
+        draw: (v, i, c) => { drawFrame(ctx, W, H, v, c); if (burnNotes) drawNote(ctx, W, H, c); },
         progress
       });
     }
