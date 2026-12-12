@@ -1,7 +1,7 @@
 'use strict';
 /* PreVizzy - quick and dirty previz. All code is here, visible and editable. */
 
-const APP_VER = 'Ver44';          // bump with CACHE in sw.js every release
+const APP_VER = 'Ver45';          // bump with CACHE in sw.js every release
 const MAX_CLIPS = 10;            // up to 10 clips only
 const VIDEO_BITRATE = 2500000;   // low bit rate (2.5 Mbps) for recording and saving
 const AUDIO_BITRATE = 96000;
@@ -675,7 +675,7 @@ function setTab(name) {
   $('tinfo').hidden = name !== 'trim';
   renderEdit();
   updatePair();
-  if (name === 'note' && selected >= 0) { say('Drag on the picture to place the bubble', 2500); }
+  if (name === 'note' && selected >= 0) { say('Drag on the picture to place the note', 2500); }
   bubKey = ''; updateBubble();
 }
 document.querySelectorAll('.tab').forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
@@ -1092,7 +1092,7 @@ async function runTimeline(o) {
   });
 }
 
-/* ---------- notes: one comic-book bubble per clip ----------
+/* ---------- notes: one comic-book note box per clip ----------
    c.note = the text, c.nx / c.ny = where the bubble's centre sits on the picture (0..1 across / down).
    The bubble shows for the whole of its clip while the previz plays, when Notes is on. */
 const bubble = $('bubble'), bubbleT = $('bubble-t'), noteIn = $('note-in'), notesBtn = $('notes');
@@ -1119,10 +1119,10 @@ function updateBubble() {
   bubble.classList.toggle('edit', editing);
   bubble.style.fontSize = Math.max(12, Math.min(28, r.w * 0.03)) + 'px';
   bubble.style.maxWidth = (r.w * 0.6) + 'px';
-  const bw = bubble.offsetWidth, bh = bubble.offsetHeight, tail = bh * 0.35;
+  const bw = bubble.offsetWidth, bh = bubble.offsetHeight;
   const nx = c.nx === undefined ? NOTE_X : c.nx, ny = c.ny === undefined ? NOTE_Y : c.ny;
   const left = Math.max(r.x + 4, Math.min(r.x + r.w - bw - 4, r.x + nx * r.w - bw / 2));
-  const top = Math.max(r.y + 4, Math.min(r.y + r.h - bh - tail - 4, r.y + ny * r.h - bh / 2));
+  const top = Math.max(r.y + 4, Math.min(r.y + r.h - bh - 4, r.y + ny * r.h - bh / 2));
   bubble.style.left = left + 'px'; bubble.style.top = top + 'px';
 }
 // Note tab: a finger on the picture moves the bubble there

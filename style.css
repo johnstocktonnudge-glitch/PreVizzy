@@ -205,12 +205,10 @@ button { font:inherit; color:var(--text); }
 .howcard #how-close2 { margin-top:20px; }
 
 /* Notes: comic-book speech bubble on the picture (one per clip) */
-#bubble { position:absolute; z-index:2; pointer-events:none; background:#fff; color:#111; border:3px solid #111; border-radius:50% / 42%;
-  padding:.7em 1.1em; text-align:center; line-height:1.15; font-weight:700; text-transform:uppercase; letter-spacing:.02em;
+#bubble { position:absolute; z-index:2; pointer-events:none; background:#fff; color:#111; border:3px solid #111;
+  border-radius:3px 9px 4px 10px / 10px 4px 9px 3px;            /* slightly uneven corners: a hand-drawn caption box */
+  padding:.55em .9em; text-align:center; line-height:1.15; font-weight:700; text-transform:uppercase; letter-spacing:.02em;
   font-family:"Comic Neue","Comic Sans MS","Chalkboard SE","Chalkboard",casual,cursive; box-shadow:3px 3px 0 rgba(0,0,0,.45); white-space:pre-wrap; word-break:break-word; }
-#bubble::before, #bubble::after { content:''; position:absolute; width:0; height:0; border-style:solid; }
-#bubble::before { left:22%; bottom:-1.05em; border-width:1.05em .2em 0 .9em; border-color:#111 transparent transparent transparent; }
-#bubble::after  { left:calc(22% + 3px); bottom:-.72em; border-width:.78em .12em 0 .62em; border-color:#fff transparent transparent transparent; }
 #bubble.edit { outline:2px dashed var(--accent); outline-offset:4px; }
 #notes.on { background:#fff; color:#000; border-color:#fff; }
 #note-in { flex:1; min-width:0; min-height:42px; font-size:16px; padding:0 12px; border-radius:12px; border:1px solid rgba(255,255,255,.3); background:rgba(0,0,0,.55); color:#fff; -webkit-user-select:text; user-select:text; }
