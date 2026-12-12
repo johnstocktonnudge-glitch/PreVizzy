@@ -1,7 +1,7 @@
 'use strict';
 /* PreVizzy - quick and dirty previz. All code is here, visible and editable. */
 
-const APP_VER = 'Ver45';          // bump with CACHE in sw.js every release
+const APP_VER = 'Ver46';          // bump with CACHE in sw.js every release
 const MAX_CLIPS = 10;            // up to 10 clips only
 const VIDEO_BITRATE = 2500000;   // low bit rate (2.5 Mbps) for recording and saving
 const AUDIO_BITRATE = 96000;
@@ -658,6 +658,7 @@ function openEdit(i) {
 }
 
 function closeEdit() {
+  if (typeof micStop === 'function') micStop();
   selected = -1;
   app.classList.remove('trimtab');
   updatePair();
@@ -666,6 +667,7 @@ function closeEdit() {
 }
 
 function setTab(name) {
+  if (name !== 'note' && typeof micStop === 'function') micStop();
   tab = name;
   app.classList.toggle('trimtab', name === 'trim');
   ensureEditStill();
@@ -1164,6 +1166,45 @@ $('note-clear').onclick = () => {
   commitUndo(before);
   updateBubble();
 };
+// Speak the note: the phone's own speech-to-text (Chrome). Tap the mic, talk, it stops when you pause. Tap again to stop early.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn = $('note-mic');
+let rec = null;
+micBtn.hidden = !SR;
+function micStop() { if (rec) { try { rec.stop(); } catch (_) {} } }
+micBtn.onclick = () => {
+  if (rec) { micStop(); return; }
+  const c = clips[selected]; if (!c || !SR) return;
+  if (document.activeElement === noteIn) noteIn.blur();
+  const before = snapNow(), base = (c.note || '').trim(), id = c.id;
+  rec = new SR();
+  rec.lang = navigator.language || 'en-GB';
+  rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    const k = clips.find(x => x.id === id); if (!k) return;
+    let said = '';
+    for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
+    said = said.trim();
+    if (said) said = said.charAt(0).toUpperCase() + said.slice(1);
+    k.note = base ? base + ' ' + said : said;
+    if (clips[selected] === k) noteIn.value = k.note;
+    updateBubble();
+  };
+  rec.onerror = e => {
+    const why = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Microphone not allowed for PreVizzy'
+      : e.error === 'network' ? 'Speech needs a signal on this phone - type it instead'
+      : e.error === 'no-speech' ? 'Did not hear anything' : 'Speech problem: ' + e.error;
+    say(why, 3000);
+  };
+  rec.onend = () => {
+    rec = null; micBtn.classList.remove('on');
+    if (!sameSnap(before, snapNow())) commitUndo(before);
+    if ($('msg').textContent === 'Listening...') say('');
+  };
+  try { rec.start(); micBtn.classList.add('on'); say('Listening...'); }
+  catch (e) { rec = null; say('Speech could not start', 2500); }
+};
+
 function applyNotes() { notesBtn.classList.toggle('on', notesOn); bubKey = ''; updateBubble(); }
 notesBtn.onclick = () => { notesOn = !notesOn; lsSet('pv_notes', notesOn ? '1' : '0'); applyNotes(); say(notesOn ? 'Notes on' : 'Notes off', 1200); };
 applyNotes();
