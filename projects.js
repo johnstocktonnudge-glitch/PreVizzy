@@ -28,7 +28,7 @@ const pjDel = id => pjTx('readwrite', s => s.delete(id));
 
 /* ---------- what is open, and has it changed since it was saved ---------- */
 let curPid = null, curName = '', savedSig = '';
-const sigOf = () => JSON.stringify(clips.map(c => [c.id, +c.inT.toFixed(3), +c.outT.toFixed(3), c.zoom, +(c.px || 0).toFixed(3), +(c.py || 0).toFixed(3), c.join || 'b']));
+const sigOf = () => JSON.stringify(clips.map(c => [c.id, +c.inT.toFixed(3), +c.outT.toFixed(3), c.zoom, +(c.px || 0).toFixed(3), +(c.py || 0).toFixed(3), c.join || 'b', c.note || '', c.nx, c.ny]));
 const pjDirty = () => clips.length > 0 && sigOf() !== savedSig;
 function pjDetach() { curPid = null; curName = ''; savedSig = ''; }
 function pjFlag() { return clips.length ? (pjDirty() ? '  • unsaved' : (curPid ? '  • saved' : '')) : ''; }
@@ -64,7 +64,7 @@ async function saveProject(pid, name) {
       id: pid || Date.now().toString(36),
       name, created: old ? old.created : Date.now(), updated: Date.now(),
       seq: clipSeq, videos: old ? old.videos || [] : [],
-      clips: clips.map(c => ({ id: c.id, blob: c.blob, dur: c.dur, inT: c.inT, outT: c.outT, w: c.w, h: c.h, zoom: c.zoom, px: c.px || 0, py: c.py || 0, join: c.join || 'b' }))
+      clips: clips.map(c => ({ id: c.id, blob: c.blob, dur: c.dur, inT: c.inT, outT: c.outT, w: c.w, h: c.h, zoom: c.zoom, px: c.px || 0, py: c.py || 0, join: c.join || 'b', note: c.note || '', nx: c.nx, ny: c.ny }))
     };
     await pjPut(rec);
     curPid = rec.id; curName = name; savedSig = sigOf();

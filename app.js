@@ -1,7 +1,7 @@
 'use strict';
 /* PreVizzy - quick and dirty previz. All code is here, visible and editable. */
 
-const APP_VER = 'Ver43';          // bump with CACHE in sw.js every release
+const APP_VER = 'Ver44';          // bump with CACHE in sw.js every release
 const MAX_CLIPS = 10;            // up to 10 clips only
 const VIDEO_BITRATE = 2500000;   // low bit rate (2.5 Mbps) for recording and saving
 const AUDIO_BITRATE = 96000;
@@ -538,12 +538,13 @@ function markNow(idx) {
 function updatePlayhead() {
   const txt = clock(head) + ' / ' + clock(totalLen());
   if ($('time').textContent !== txt) $('time').textContent = txt;
-  if (!rects.length || rects.length !== clips.length) { playhead.style.display = 'none'; return; }
+  if (!rects.length || rects.length !== clips.length) { playhead.style.display = 'none'; updateBubble(); return; }
   playhead.style.display = '';
   const loc = locate(head), starts = startsOf(), r = rects[loc.i];
   const el = effLens()[loc.i];
   const frac = el > 0 ? Math.max(0, Math.min(1, (head - starts[loc.i]) / el)) : 0;
   playhead.style.transform = 'translateX(' + (r.left + frac * r.width) + 'px)';
+  updateBubble();
 }
 
 // which clip is under x, and how far along it
@@ -645,7 +646,7 @@ const tlEnd = e => {
 tl.addEventListener('pointerup', tlEnd);
 tl.addEventListener('pointercancel', tlEnd);
 function setTopH() { document.documentElement.style.setProperty('--topbar-h', ($('top').offsetHeight - 8) + 'px'); }
-window.addEventListener('resize', () => { setTopH(); syncStill(); cacheRects(); updatePlayhead(); renderTrimBar(); });
+window.addEventListener('resize', () => { bubKey = ''; setTopH(); syncStill(); cacheRects(); updatePlayhead(); renderTrimBar(); });
 
 /* ---------- editing a clip: Trim, Zoom, Reframe ---------- */
 function openEdit(i) {
@@ -670,10 +671,12 @@ function setTab(name) {
   ensureEditStill();
   syncStill();
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
-  ['trim', 'zoom', 'reframe', 'join'].forEach(n => { $('pane-' + n).hidden = n !== name; });
+  ['trim', 'zoom', 'reframe', 'join', 'note'].forEach(n => { $('pane-' + n).hidden = n !== name; });
   $('tinfo').hidden = name !== 'trim';
   renderEdit();
   updatePair();
+  if (name === 'note' && selected >= 0) { say('Drag on the picture to place the bubble', 2500); }
+  bubKey = ''; updateBubble();
 }
 document.querySelectorAll('.tab').forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
 $('edit-done').onclick = closeEdit;
@@ -726,6 +729,7 @@ function renderEdit() {
   const last = selected >= clips.length - 1;
   document.querySelectorAll('.jbtn').forEach(b => { b.classList.toggle('on', !last && joinOf(c) === b.dataset.join); b.disabled = last; });
   $('jhint').textContent = last ? 'Last clip: nothing after it.' : 'Clip ' + (c.id || selected + 1) + ' into ' + ((clips[selected + 1] && clips[selected + 1].id) || selected + 2) + ':';
+  if (document.activeElement !== $('note-in')) $('note-in').value = c.note || '';
   $('rhint').textContent = c.zoom > 1 ? 'Drag the picture to move it.' : 'Zoom in first (Zoom tab), then drag the picture.';
 }
 
@@ -838,8 +842,8 @@ function showClipFrameForEdit() {
 /* ---------- undo / redo (last 3 steps each; clips kept for undo are freed as soon as they drop off) ---------- */
 const UMAX = 3;
 let undoS = [], redoS = [];
-const snapNow = () => ({ head, list: clips.map(c => ({ c, inT: c.inT, outT: c.outT, zoom: c.zoom || 1, px: c.px || 0, py: c.py || 0, join: c.join })) });
-const sameSnap = (x, y) => x.list.length === y.list.length && x.list.every((e, k) => { const f = y.list[k]; return e.c === f.c && e.inT === f.inT && e.outT === f.outT && e.zoom === f.zoom && e.px === f.px && e.py === f.py && e.join === f.join; });
+const snapNow = () => ({ head, list: clips.map(c => ({ c, inT: c.inT, outT: c.outT, zoom: c.zoom || 1, px: c.px || 0, py: c.py || 0, join: c.join, note: c.note || '', nx: c.nx, ny: c.ny })) });
+const sameSnap = (x, y) => x.list.length === y.list.length && x.list.every((e, k) => { const f = y.list[k]; return e.c === f.c && e.inT === f.inT && e.outT === f.outT && e.zoom === f.zoom && e.px === f.px && e.py === f.py && e.join === f.join && e.note === f.note && e.nx === f.nx && e.ny === f.ny; });
 function disposeClip(c) {
   if (c.dead) return;
   c.dead = true;
@@ -873,7 +877,7 @@ function undoClear() {
 }
 function applySnap(s) {
   stopPlay();
-  clips = s.list.map(e => { const c = e.c; c.inT = e.inT; c.outT = e.outT; c.zoom = e.zoom; c.px = e.px; c.py = e.py; c.join = e.join; return c; });
+  clips = s.list.map(e => { const c = e.c; c.inT = e.inT; c.outT = e.outT; c.zoom = e.zoom; c.px = e.px; c.py = e.py; c.join = e.join; c.note = e.note; c.nx = e.nx; c.ny = e.ny; return c; });
   pool.forEach(p => { p.removeAttribute('src'); delete p.dataset.url; });
   closeScrubDecoder();
   setShown(null);
@@ -910,7 +914,7 @@ function splitAtHead() {
   stopPlay();
   const before = snapNow();
   const old = { outT: c.outT, join: c.join };
-  const b = { id: ++clipSeq, url: URL.createObjectURL(c.blob), blob: c.blob, dur: c.dur, inT: t, outT: old.outT, w: c.w, h: c.h, zoom: c.zoom, px: c.px || 0, py: c.py || 0, join: old.join, ready: false, demux: null, abuf: null };
+  const b = { id: ++clipSeq, url: URL.createObjectURL(c.blob), blob: c.blob, dur: c.dur, inT: t, outT: old.outT, w: c.w, h: c.h, zoom: c.zoom, px: c.px || 0, py: c.py || 0, join: old.join, note: '', ready: false, demux: null, abuf: null };
   c.outT = t; c.join = 'b';                       // the new clip is an ordinary clip (normal blend)
   clips.splice(i + 1, 0, b);
   if (fadeNeed(i) > lenOf(c) + 1e-6 || fadeNeed(i + 1) > lenOf(b) + 1e-6) {      // a fade next to it would not fit
@@ -980,6 +984,7 @@ function previewNow() {                                   // draw the clip under
 }
 stage.addEventListener('pointerdown', e => {
   if (mode !== 'review' || playing || recording || exporting || !clips.length || e.target.closest('button')) return;
+  if (noteEditing()) { noteDragStart(e); return; }
   const c = curClip(); if (!c) return;
   ep.set(e.pointerId, [e.clientX, e.clientY]);
   if (ep.size === 1) zBefore = snapNow();
@@ -1086,6 +1091,82 @@ async function runTimeline(o) {
     tick();
   });
 }
+
+/* ---------- notes: one comic-book bubble per clip ----------
+   c.note = the text, c.nx / c.ny = where the bubble's centre sits on the picture (0..1 across / down).
+   The bubble shows for the whole of its clip while the previz plays, when Notes is on. */
+const bubble = $('bubble'), bubbleT = $('bubble-t'), noteIn = $('note-in'), notesBtn = $('notes');
+let notesOn = lsGet('pv_notes') !== '0', bubKey = '', noteBefore = null, nd = null;
+const NOTE_X = 0.5, NOTE_Y = 0.2;                         // where a new bubble starts: top middle
+function noteEditing() { return selected >= 0 && tab === 'note' && mode === 'review' && !playing; }
+function picRect() {                                      // where the picture sits on the screen
+  const [W, H] = sizeFor(PREVIEW_SIDE), cw = stage.clientWidth, ch = stage.clientHeight;
+  const dw = Math.min(cw, ch * W / H), dh = dw * H / W;
+  return { x: (cw - dw) / 2, y: (ch - dh) / 2, w: dw, h: dh };
+}
+function updateBubble() {
+  const editing = noteEditing();
+  const c = editing ? clips[selected] : curClip();
+  const pair = app.classList.contains('pair-out') || app.classList.contains('pair-in');
+  const show = !!c && !!(c.note || '').trim() && mode === 'review' && !recording && !exporting && !pair && (notesOn || editing);
+  const r = show ? picRect() : null;
+  const key = show ? [c.id, c.note, c.nx, c.ny, editing, r.x, r.y, r.w, r.h].join('|') : 'off';
+  if (key === bubKey) return;
+  bubKey = key;
+  bubble.hidden = !show;
+  if (!show) return;
+  bubbleT.textContent = c.note;
+  bubble.classList.toggle('edit', editing);
+  bubble.style.fontSize = Math.max(12, Math.min(28, r.w * 0.03)) + 'px';
+  bubble.style.maxWidth = (r.w * 0.6) + 'px';
+  const bw = bubble.offsetWidth, bh = bubble.offsetHeight, tail = bh * 0.35;
+  const nx = c.nx === undefined ? NOTE_X : c.nx, ny = c.ny === undefined ? NOTE_Y : c.ny;
+  const left = Math.max(r.x + 4, Math.min(r.x + r.w - bw - 4, r.x + nx * r.w - bw / 2));
+  const top = Math.max(r.y + 4, Math.min(r.y + r.h - bh - tail - 4, r.y + ny * r.h - bh / 2));
+  bubble.style.left = left + 'px'; bubble.style.top = top + 'px';
+}
+// Note tab: a finger on the picture moves the bubble there
+function noteDragStart(e) {
+  const c = clips[selected]; if (!c) return;
+  if (document.activeElement === noteIn) noteIn.blur();
+  nd = { id: e.pointerId, c, before: snapNow() };
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+  noteDragMove(e);
+}
+function noteDragMove(e) {
+  if (!nd || e.pointerId !== nd.id) return;
+  const r = picRect(), s = stage.getBoundingClientRect();
+  nd.c.nx = Math.max(0, Math.min(1, (e.clientX - s.left - r.x) / r.w));
+  nd.c.ny = Math.max(0, Math.min(1, (e.clientY - s.top - r.y) / r.h));
+  if (!(nd.c.note || '').trim()) say('Type the note first, then place it', 2000);
+  updateBubble();
+}
+function noteDragEnd(e) {
+  if (!nd || e.pointerId !== nd.id) return;
+  if (!sameSnap(nd.before, snapNow())) commitUndo(nd.before);
+  nd = null;
+}
+stage.addEventListener('pointermove', noteDragMove);
+stage.addEventListener('pointerup', noteDragEnd);
+stage.addEventListener('pointercancel', noteDragEnd);
+noteIn.addEventListener('focus', () => { noteBefore = snapNow(); });
+noteIn.addEventListener('input', () => {
+  const c = clips[selected]; if (!c) return;
+  c.note = noteIn.value;
+  updateBubble();
+});
+noteIn.addEventListener('blur', () => { if (noteBefore && !sameSnap(noteBefore, snapNow())) commitUndo(noteBefore); noteBefore = null; });
+noteIn.addEventListener('keydown', e => { if (e.key === 'Enter') noteIn.blur(); });
+$('note-clear').onclick = () => {
+  const c = clips[selected]; if (!c || !c.note) return;
+  const before = snapNow();
+  c.note = ''; c.nx = undefined; c.ny = undefined; noteIn.value = '';
+  commitUndo(before);
+  updateBubble();
+};
+function applyNotes() { notesBtn.classList.toggle('on', notesOn); bubKey = ''; updateBubble(); }
+notesBtn.onclick = () => { notesOn = !notesOn; lsSet('pv_notes', notesOn ? '1' : '0'); applyNotes(); say(notesOn ? 'Notes on' : 'Notes off', 1200); };
+applyNotes();
 
 /* ---------- play / pause ---------- */
 function stopPlay() {
@@ -1321,6 +1402,7 @@ function renderAll() {
   saveBtn.disabled = !clips.length || recording || exporting;
   clearBtn.disabled = !clips.length || recording || exporting;
   $('golive').hidden = mode !== 'review' || recording;
+  notesBtn.hidden = mode !== 'review' || recording || !clips.some(c => (c.note || '').trim());
   if (full && !recording) say('10 clips. Clear all (menu) to start again.');
   else if ($('msg').textContent.startsWith('10 clips')) say('');
   $('engine-info').textContent = !WC_OK ? 'Engine: video player (this phone lacks frame decoding)'

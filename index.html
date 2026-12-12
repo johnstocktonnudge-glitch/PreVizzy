@@ -26,6 +26,7 @@
     <div id="stillbox" hidden></div>
     <button id="center-play" aria-label="Play" hidden></button>
     <button id="center-split" aria-label="Split clip here" hidden>SPLIT</button>
+    <div id="bubble" hidden><span id="bubble-t"></span></div>
     <div id="msg"></div>
     <button id="zchip" hidden>1.0&times;</button>
   </div>
@@ -41,6 +42,7 @@
     <span class="grow"></span>
     <button id="golive" class="pill" hidden>Camera</button>
     <button id="mono" class="pill">B&amp;W</button>
+    <button id="notes" class="pill" hidden>Notes</button>
     <button id="lens" class="pill" hidden>Lens</button>
     <button id="flip" class="pill">Flip</button>
     <button id="save" class="pill">Export</button>
@@ -71,6 +73,7 @@
         <button data-tab="zoom" class="tab" hidden>Zoom</button>
         <button data-tab="reframe" class="tab" hidden>Reframe</button>
         <button data-tab="join" class="tab">Join</button>
+        <button data-tab="note" class="tab">Note</button>
         <span id="edit-title"></span>
         <span class="grow"></span>
         <span id="tinfo"></span>
@@ -89,6 +92,10 @@
         <button class="pill jbtn" data-join="b">Blend</button>
         <button class="pill jbtn" data-join="f2">Fade 2s</button>
         <button class="pill jbtn" data-join="f4">Fade 4s</button>
+      </div>
+      <div id="pane-note" class="pane" hidden>
+        <input id="note-in" type="text" maxlength="140" placeholder="Note or line for this shot" autocomplete="off">
+        <button id="note-clear" class="pill">Clear</button>
       </div>
       <div id="pane-reframe" class="pane" hidden>
         <span id="rhint">Drag the picture to move it.</span>
@@ -157,6 +164,14 @@
       <li><b>Move:</b> press and hold a clip for about a second, then swipe left or right. It swaps places with its neighbour, one place per swipe.</li>
       <li><b>Delete:</b> press and hold a clip, then swipe up. Or tap the clip and press <b>Delete clip</b> twice.</li>
       <li><b>Undo and Redo:</b> the last 3 steps, in the time row above the timeline.</li>
+    </ul>
+    <h2>Notes (comic bubbles)</h2>
+    <ul>
+      <li>Tap a clip, then the <b>Note</b> tab. Type a line of dialogue or a note for the shoot.</li>
+      <li><b>Place it:</b> drag your finger on the picture and the bubble follows. It stays where you leave it.</li>
+      <li>One bubble per clip. It shows for the whole of that clip as the previz plays.</li>
+      <li><b>Notes</b> button (top bar) turns the bubbles on and off. <b>Clear</b> removes a clip&rsquo;s note.</li>
+      <li>Notes are kept with <b>Save project</b>. They are not burned into exported videos.</li>
     </ul>
     <h2>Saving: what is kept and what is not</h2>
     <ul>
